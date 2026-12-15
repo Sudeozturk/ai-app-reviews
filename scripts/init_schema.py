@@ -27,6 +27,7 @@ CREATE INDEX IF NOT EXISTS reviews_app_version_idx
     prompt_tokens INTEGER,
     output_tokens INTEGER,
     total_tokens  INTEGER,
+    cost_usd      NUMERIC(12, 6),
     duration_ms   INTEGER     NOT NULL,
     ok            BOOLEAN     NOT NULL,
     error         TEXT,
@@ -35,6 +36,9 @@ CREATE INDEX IF NOT EXISTS reviews_app_version_idx
 
 CREATE INDEX IF NOT EXISTS llm_calls_created_idx
     ON llm_calls (created_at DESC);
+
+-- Daha önce oluşturulmuş veritabanları için:
+ALTER TABLE llm_calls ADD COLUMN IF NOT EXISTS cost_usd NUMERIC(12, 6);
 
     
     CREATE TABLE IF NOT EXISTS review_labels (
