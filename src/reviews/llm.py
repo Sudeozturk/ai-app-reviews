@@ -1,6 +1,7 @@
 import hashlib
 import os
 import re
+import sys
 import time
 from dataclasses import dataclass
 
@@ -15,10 +16,31 @@ DEFAULT_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
 LOG_SQL = """
 INSERT INTO llm_calls (
     model, prompt_sha, prompt_tokens, output_tokens,
-    total_tokens, duration_ms, ok, error
+    total_tokens, cost_usd, duration_ms, ok, error
 )
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
 """
+
+
+def _price_per_million(name: str) -> float | None:
+    value = os.environ.get(name, "").strip()
+    return float(value) if value else None
+
+
+def estimate_cost(prompt_tokens: int | None, output_tokens: int | None) -> float | None:
+    """Token sayılarından USD maliyet tahmini.
+
+    Fiyatlar .env'deki GEMINI_INPUT_USD_PER_M ve GEMINI_OUTPUT_USD_PER_M değerlerinden
+    okunur (1 milyon token başına USD). Fiyat ya da token sayısı yoksa None döner;
+    yanlış bir sabit fiyatla sessizce hatalı maliyet yazmaktansa boş bırakmak daha iyi.
+    """
+    input_price = _price_per_million("GEMINI_INPUT_USD_PER_M")
+    output_price = _price_per_million("GEMINI_OUTPUT_USD_PER_M")
+    if input_price is None or output_price is None:
+        return None
+    if prompt_tokens is None or output_tokens is None:
+        return None
+    return (prompt_tokens * input_price + output_tokens * output_price) / 1_000_000
 
 
 @dataclass(frozen=True)
@@ -55,13 +77,14 @@ def _log_call(
                     prompt_tokens,
                     output_tokens,
                     total_tokens,
+                    estimate_cost(prompt_tokens, output_tokens),
                     duration_ms,
                     ok,
                     error,
                 ),
             )
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"[uyarı] llm_calls kaydı yazılamadı: {exc}", file=sys.stderr)
 
 
 def _complete_once(prompt: str, model: str | None = None) -> LLMResponse:
